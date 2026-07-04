@@ -174,3 +174,25 @@ func SaveIncome(c *gin.Context) {
 	tx.Commit(ctx)
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Payment recorded successfully"})
 }
+func DeleteStock(c *gin.Context) {
+	var req struct {
+		ShopID    int `json:"shop_id"`
+		ProductID int `json:"product_id"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": "Invalid data"})
+		return
+	}
+
+	// SQL logic to delete the stock record
+	query := `DELETE FROM stocks WHERE shop_id = $1 AND product_id = $2`
+	_, err := dal.DB.Exec(c.Request.Context(), query, req.ShopID, req.ProductID)
+
+	if err != nil {
+		c.JSON(500, gin.H{"success": false, "message": "Failed to remove stock record"})
+		return
+	}
+
+	c.JSON(200, gin.H{"success": true})
+}

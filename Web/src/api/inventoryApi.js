@@ -24,7 +24,12 @@ export const getPendingPayments = async () => {
   return res.data.data || [];
 };
 // Add deleteStock if not already there
-export const deleteStock = async (id) => {
-  const res = await api.post('/DeleteStock', { id: id.toString() });
-  return res.data;
+
+// Add this to your api/inventoryApi.js
+export const deleteStock = async (shopId, productId) => {
+  const response = await api.post('/DeleteStock', { 
+    shop_id: parseInt(shopId), 
+    product_id: parseInt(productId) 
+  });
+  return response.data;
 };

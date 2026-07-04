@@ -1,17 +1,21 @@
 package bal
 
 import (
-	"github.com/gin-gonic/gin"
-	dal "github.com/qsports/q-stocks-app/dal"
+	"fmt"
 	"log"
 	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	dal "github.com/qsports/q-stocks-app/dal"
 )
+
 type ShopAnalytics struct {
-	TodaySales      float64       `json:"today_sales"`    // Today only
-	WeeklySales     float64       `json:"weekly_sales"`   // Last 7 days
-	MonthlySales    float64       `json:"monthly_sales"`  // Last 30 days
-	TotalStockValue float64       `json:"total_stock"`    // Matches React "Stock (kg)"
-	CustomerDues    float64       `json:"total_pending"`  // Matches React "Pending Dues"
+	TodaySales      float64       `json:"today_sales"`   // Today only
+	WeeklySales     float64       `json:"weekly_sales"`  // Last 7 days
+	MonthlySales    float64       `json:"monthly_sales"` // Last 30 days
+	TotalStockValue float64       `json:"total_stock"`   // Matches React "Stock (kg)"
+	CustomerDues    float64       `json:"total_pending"` // Matches React "Pending Dues"
 	WeeklyTrend     []WeeklyTrend `json:"weekly_trend"`
 }
 
@@ -19,6 +23,7 @@ type WeeklyTrend struct {
 	Day   string `json:"day_name"`
 	Count int    `json:"total_bookings"`
 }
+
 func GetShopAnalytics(c *gin.Context) {
 	ctx := c.Request.Context()
 	var stats ShopAnalytics
@@ -35,7 +40,7 @@ func GetShopAnalytics(c *gin.Context) {
 			(SELECT COALESCE(SUM(current_balance), 0) FROM customers) as total_dues
 		FROM orders
 	`
-	
+
 	err := dal.DB.QueryRow(ctx, query).Scan(
 		&stats.TodaySales,
 		&stats.WeeklySales,
@@ -76,39 +81,106 @@ func GetShopAnalytics(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": stats})
 }
 func GetRecentSales(c *gin.Context) {
+	// 1. Define the incoming request structure
 	var req struct {
-		Limit int `json:"limit"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		req.Limit = 5
+		Limit    int    `json:"limit"`
+		Page     int    `json:"page"`
+		Search   string `json:"search"`
+		FromDate string `json:"from_date"` // Expects YYYY-MM-DD
+		ToDate   string `json:"to_date"`   // Expects YYYY-MM-DD
 	}
 
-	// Joining 'orders' with 'customers' table as per your schema
-	query := `
+	// 2. Bind JSON and set defaults
+	if err := c.ShouldBindJSON(&req); err != nil {
+		req.Limit = 25
+		req.Page = 1
+	}
+
+	if req.Limit <= 0 {
+		req.Limit = 25
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	offset := (req.Page - 1) * req.Limit
+
+	ctx := c.Request.Context()
+
+	// 3. Construct Dynamic WHERE Clause
+	// Using 1=1 is a standard trick to simplify appending "AND" conditions
+	whereClause := "WHERE 1=1 "
+	args := []interface{}{}
+	argCount := 1
+
+	// Add Search Filter
+	if strings.TrimSpace(req.Search) != "" {
+		whereClause += fmt.Sprintf("AND (o.order_ref ILIKE $%d OR c.name ILIKE $%d) ", argCount, argCount)
+		args = append(args, "%"+req.Search+"%")
+		argCount++
+	}
+
+	// Add FROM Date Filter
+	if req.FromDate != "" {
+		whereClause += fmt.Sprintf("AND DATE(o.created_at) >= $%d ", argCount)
+		args = append(args, req.FromDate)
+		argCount++
+	}
+
+	// Add TO Date Filter
+	if req.ToDate != "" {
+		whereClause += fmt.Sprintf("AND DATE(o.created_at) <= $%d ", argCount)
+		args = append(args, req.ToDate)
+		argCount++
+	}
+
+	// 4. Get Total Count for the specific filters (for Frontend Pagination info)
+	var totalRecords int
+	countQuery := fmt.Sprintf(`
+		SELECT COUNT(*) 
+		FROM orders o 
+		LEFT JOIN customers c ON o.customer_id = c.id 
+		%s`, whereClause)
+
+	err := dal.DB.QueryRow(ctx, countQuery, args...).Scan(&totalRecords)
+	if err != nil {
+		log.Printf("Count Error: %v", err)
+		totalRecords = 0
+	}
+
+	// 5. Fetch Paginated Data
+	// Note: We use argCount and argCount+1 for LIMIT and OFFSET because they are the next placeholders
+	dataQuery := fmt.Sprintf(`
 		SELECT 
 			o.id, 
 			o.order_ref, 
 			COALESCE(c.name, 'Walk-in') as customer_name, 
 			o.total_amount, 
-			o.status,
+			o.status, 
 			TO_CHAR(o.created_at, 'YYYY-MM-DD HH24:MI') as created_at
 		FROM orders o
 		LEFT JOIN customers c ON o.customer_id = c.id
+		%s
 		ORDER BY o.created_at DESC
-		LIMIT $1
-	`
-	rows, err := dal.DB.Query(c.Request.Context(), query, req.Limit)
+		LIMIT $%d OFFSET $%d`, whereClause, argCount, argCount+1)
+
+	// Append Limit and Offset to the arguments slice
+	args = append(args, req.Limit, offset)
+
+	rows, err := dal.DB.Query(ctx, dataQuery, args...)
 	if err != nil {
-		c.JSON(500, gin.H{"success": false, "message": "Failed to fetch sales"})
+		log.Printf("Query Error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Failed to fetch sales history"})
 		return
 	}
 	defer rows.Close()
 
-	var sales []interface{}
+	// 6. Iterate through rows and scan into JSON format
+	sales := []gin.H{}
 	for rows.Next() {
 		var id int
 		var ref, name, status, date string
 		var amt float64
+
 		if err := rows.Scan(&id, &ref, &name, &amt, &status, &date); err == nil {
 			sales = append(sales, gin.H{
 				"id":          id,
@@ -120,5 +192,16 @@ func GetRecentSales(c *gin.Context) {
 			})
 		}
 	}
-	c.JSON(200, gin.H{"success": true, "data": sales})
+
+	// 7. Return Data + Pagination Metadata
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    sales,
+		"pagination": gin.H{
+			"total_records": totalRecords,
+			"current_page":  req.Page,
+			"limit":         req.Limit,
+			"total_pages":   (totalRecords + req.Limit - 1) / req.Limit,
+		},
+	})
 }

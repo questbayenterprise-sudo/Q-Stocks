@@ -96,7 +96,8 @@ func main() {
 		api.POST("/SyncSuppliers", bal.BulkSyncSuppliers)
 		api.POST("/SyncSales", bal.BulkSyncSales)
 		api.POST("/SyncExpenses", bal.BulkSyncExpenses)
-
+		api.POST("/UpdateCustomer", bal.UpdateCustomer)
+		api.DELETE("/DeleteCustomer/:id", bal.DeleteCustomer)
 		// API Health Check
 		api.GET("/status", func(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{

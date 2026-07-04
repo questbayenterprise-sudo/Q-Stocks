@@ -20,7 +20,7 @@ const Sidebar = () => {
   ];
 
   const inventorySubItems = [
-    { label: 'Sales History', icon: Receipt, path: '/sales' },
+    { label: 'Sales', icon: Receipt, path: '/sales' },
     { label: 'Pending Payments', icon: HandCoins, path: '/inventory/pending' },
     { label: 'Income Entry', icon: Wallet2, path: '/income-entry' },
     { label: 'Stocks', icon: Warehouse, path: '/stocks' },

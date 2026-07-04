@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { 
   Warehouse, AlertTriangle, Edit3, Plus, 
   Loader2, Trash2, Search, X, CheckCircle2,
-  Package, Store
+  Package, Store, AlertCircle
 } from 'lucide-react';
-import { getStocks, updateStock } from '../../api/inventoryApi';
+// Added deleteStock to imports
+import { getStocks, updateStock, deleteStock } from '../../api/inventoryApi'; 
 import { fetchShops } from '../../api/shopApi';
 import { getProducts } from '../../api/productApi';
 
@@ -15,10 +16,12 @@ const StocksPage = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   
-  // Modal State
+  // Modals State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [itemToDelete, setItemToDelete] = useState(null);
 
   // Form State
   const [formData, setFormData] = useState({ shop_id: '', product_id: '', quantity: '', min_level: '5' });
@@ -44,6 +47,27 @@ const StocksPage = () => {
 
   useEffect(() => { loadInitialData(); }, []);
 
+  // --- DELETE LOGIC ---
+  const openDeleteModal = (e, item) => {
+    e.stopPropagation(); // Prevent card click
+    setItemToDelete(item);
+    setIsDeleteModalOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    setSubmitting(true);
+    try {
+      await deleteStock(itemToDelete.shop_id, itemToDelete.product_id);
+      setIsDeleteModalOpen(false);
+      loadInitialData(); // Refresh list
+    } catch (err) {
+      alert("Failed to delete stock record");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // --- SAVE LOGIC ---
   const openModal = (item = null) => {
     if (item) {
       setEditingItem(item);
@@ -86,8 +110,38 @@ const StocksPage = () => {
 
   return (
     <div className="min-h-screen bg-app-bg p-4 md:p-10 transition-colors duration-300 relative">
+      
+      {/* --- DELETE CONFIRMATION MODAL --- */}
+      {isDeleteModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-card-bg w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl border border-border-v text-center">
+            <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
+              <AlertCircle className="text-red-500 w-10 h-10" />
+            </div>
+            <h3 className="text-xl font-black text-text-h uppercase">Remove Stock?</h3>
+            <p className="text-text-m text-sm mt-3 font-medium">
+              This will remove <span className="text-text-h font-bold">{itemToDelete?.product_name}</span> from the <span className="text-text-h font-bold">{itemToDelete?.shop_name}</span> inventory record.
+            </p>
+            <div className="grid grid-cols-2 gap-4 mt-8">
+              <button 
+                onClick={() => setIsDeleteModalOpen(false)}
+                className="py-4 bg-app-bg border border-border-v rounded-2xl font-black text-text-m text-[10px] tracking-widest uppercase"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handleConfirmDelete}
+                disabled={submitting}
+                className="py-4 bg-red-500 text-white rounded-2xl font-black text-[10px] tracking-widest uppercase shadow-lg shadow-red-500/20 flex items-center justify-center"
+              >
+                {submitting ? <Loader2 className="animate-spin w-4 h-4" /> : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-7xl mx-auto">
-        
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-10">
           <div>
@@ -141,10 +195,14 @@ const StocksPage = () => {
                   </div>
 
                   <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-all">
-                    <button onClick={() => openModal(item)} className="p-3 bg-app-bg rounded-xl text-blue-500 hover:bg-blue-50 transition-colors">
+                    <button onClick={(e) => { e.stopPropagation(); openModal(item); }} className="p-3 bg-app-bg rounded-xl text-blue-500 hover:bg-blue-50 transition-colors">
                       <Edit3 size={18} />
                     </button>
-                    <button className="p-3 bg-app-bg rounded-xl text-red-400 hover:bg-red-50 transition-colors">
+                    {/* FIXED: Added onClick to Trash Button */}
+                    <button 
+                      onClick={(e) => openDeleteModal(e, item)}
+                      className="p-3 bg-app-bg rounded-xl text-red-400 hover:bg-red-500 hover:text-white transition-all shadow-sm"
+                    >
                       <Trash2 size={18} />
                     </button>
                   </div>
@@ -165,6 +223,7 @@ const StocksPage = () => {
             </div>
 
             <form onSubmit={handleSave} className="space-y-6">
+              {/* ... (Your existing form fields) ... */}
               <div className="space-y-1">
                 <label className="text-[10px] font-black text-text-m uppercase tracking-widest ml-2">Select Shop</label>
                 <select 

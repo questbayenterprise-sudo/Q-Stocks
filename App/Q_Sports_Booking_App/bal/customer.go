@@ -138,3 +138,43 @@ func GetCustomerLedger(c *gin.Context) {
 		},
 	})
 }
+
+// UpdateCustomer handles updating name and phone
+func UpdateCustomer(c *gin.Context) {
+	var cust Customer
+	if err := c.ShouldBindJSON(&cust); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Invalid input"})
+		return
+	}
+
+	query := `UPDATE customers SET name = $1, phone = $2 WHERE id = $3`
+	_, err := dal.DB.Exec(c.Request.Context(), query, cust.Name, cust.Phone, cust.ID)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Update failed"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Customer updated successfully"})
+}
+
+// DeleteCustomer performs a "Soft Delete" (deactivates the user)
+// This is safer than hard delete to keep ledger history intact.
+func DeleteCustomer(c *gin.Context) {
+	id := c.Param("id") // Or from JSON body
+
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ID required"})
+		return
+	}
+
+	query := `UPDATE customers SET is_active = false WHERE id = $1`
+	_, err := dal.DB.Exec(c.Request.Context(), query, id)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Deletion failed"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Customer deactivated"})
+}
