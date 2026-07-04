@@ -10,6 +10,15 @@ SELECT u.id, r.id
 FROM users u, roles r 
 WHERE u.email = 'subhashbalajims@gmail.com' AND r.role_name = 'admin';
 
+INSERT INTO users (username, email, phoneno,retry_cnt_lmt) 
+VALUES ('Jayanthan', 'jayanthjdj24@gmail.com', '9876543210',5);
+INSERT INTO roles (role_name) VALUES ('admin'), ('owner'), ('staff');
+
+-- 2. Map the User to the Admin Role
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id 
+FROM users u, roles r 
+WHERE u.email = 'jayanthjdj24@gmail.com' AND r.role_name = 'admin';
 -- ============================================================
 -- 8. SEED DATA (INITIAL SETUP)
 -- ============================================================

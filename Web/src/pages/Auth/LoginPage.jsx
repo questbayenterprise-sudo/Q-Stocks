@@ -33,7 +33,6 @@ const LoginPage = () => {
 
     try {
       const result = await signIn(email.trim());
-debugger
       if (result.success) {
         // If Backend says skip OTP (Setting is OFF)
         if (result.otp_skipped) {

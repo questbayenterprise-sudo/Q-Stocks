@@ -17,7 +17,6 @@ const MyShopListPage = () => {
   const loadData = async () => {
     try {
       setLoading(true);
-      debugger
       const data = await fetchShops(user.id, user.UserType);
       setShops(data);
     } catch (err) {

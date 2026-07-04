@@ -92,6 +92,10 @@ func main() {
 		// Dashboard Analytics
 		api.POST("/GetShopAnalytics", bal.GetShopAnalytics)
 		api.POST("/GetRecentSales", bal.GetRecentSales)
+		api.POST("/SyncCustomers", bal.BulkSyncCustomers)
+		api.POST("/SyncSuppliers", bal.BulkSyncSuppliers)
+		api.POST("/SyncSales", bal.BulkSyncSales)
+		api.POST("/SyncExpenses", bal.BulkSyncExpenses)
 
 		// API Health Check
 		api.GET("/status", func(c *gin.Context) {

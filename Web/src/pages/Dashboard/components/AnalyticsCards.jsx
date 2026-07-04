@@ -29,23 +29,22 @@ const AnalyticsCards = ({ analytics }) => {
     },
   ];
 
-  return (
-    // Changed grid-cols to handle 5 cards: 1 on mobile, 2 on tablet, 5 on desktop
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+ return (
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4">
       {cards.map((card, i) => (
         <div 
           key={i} 
-          className="bg-card-bg p-6 rounded-[2rem] border border-border-v shadow-sm transition-all duration-300 hover:scale-[1.02]"
+          className={`bg-card-bg p-5 rounded-[2rem] border border-border-v shadow-sm transition-all ${i === 4 ? 'col-span-2 md:col-span-1' : ''}`}
         >
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">
+          <p className="text-[9px] md:text-[10px] font-black uppercase tracking-[0.15em] text-text-muted truncate">
             {card.label}
           </p>
           
-          <p className={`text-2xl font-black mt-2 tracking-tight ${card.color}`}>
+          <p className={`text-xl md:text-2xl font-black mt-1 tracking-tight truncate ${card.color}`}>
             {card.value}
           </p>
           
-          <div className="mt-4 w-12 h-1 rounded-full bg-slate-100 dark:bg-slate-800">
+          <div className="mt-3 w-10 h-1 rounded-full bg-slate-100 dark:bg-slate-800">
             <div className={`h-full rounded-full ${card.color.replace('text', 'bg')} w-1/2`} />
           </div>
         </div>

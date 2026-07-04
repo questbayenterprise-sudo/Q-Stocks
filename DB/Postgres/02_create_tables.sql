@@ -275,3 +275,13 @@ INSERT INTO categories (name) VALUES
 
 INSERT INTO expense_categories (name) VALUES 
 ('Rent'), ('Salary'), ('Electricity'), ('Transport'), ('Feed'), ('Wastage');
+-- Example for the orders table
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS uuid UUID UNIQUE;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS last_sync_at TIMESTAMP DEFAULT NOW();
+
+-- Create an Index for faster sync lookups
+CREATE INDEX IF NOT EXISTS idx_orders_uuid ON orders(uuid);
+
+-- Repeat for products, customers, expenses, etc.
+ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS uuid UUID UNIQUE;
+CREATE INDEX IF NOT EXISTS idx_suppliers_uuid ON suppliers(uuid);

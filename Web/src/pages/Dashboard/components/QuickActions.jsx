@@ -13,22 +13,18 @@ const QuickActions = () => {
     { label: "Reports", icon: BarChart3, color: "text-purple-500", bgColor: "bg-purple-500/10", path: "/reports" },
   ];
 
-  return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 transition-colors duration-300">
+return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
       {actions.map((action, i) => (
         <button
           key={i}
           onClick={() => navigate(action.path)}
-          // UNIFIED: bg-card-bg, border-border-v, hover:bg-app-bg
-          className="flex flex-col items-center gap-3 p-6 bg-card-bg rounded-[2rem] border border-border-v shadow-sm hover:shadow-md hover:bg-app-bg transition-all active:scale-95 group"
+          className="flex flex-row md:flex-col items-center gap-4 md:gap-3 p-4 md:p-6 bg-card-bg rounded-3xl border border-border-v shadow-sm hover:bg-app-bg transition-all active:scale-95 group"
         >
-          {/* Icon Container with dynamic opacity background */}
-          <div className={`p-4 rounded-2xl ${action.bgColor} ${action.color} group-hover:scale-110 transition-transform duration-300`}>
-            <action.icon size={26} strokeWidth={2.5} />
+          <div className={`p-3 md:p-4 rounded-2xl ${action.bgColor} ${action.color} group-hover:scale-110 transition-transform`}>
+            <action.icon className="w-5 h-5 md:w-6 md:h-6" strokeWidth={2.5} />
           </div>
-          
-          {/* UNIFIED: text-text-h (High contrast text) */}
-          <span className="text-sm font-black text-text-h tracking-tight">
+          <span className="text-xs md:text-sm font-black text-text-h tracking-tight">
             {action.label}
           </span>
         </button>

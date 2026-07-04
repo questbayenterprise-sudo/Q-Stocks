@@ -65,13 +65,13 @@ const DashboardPage = () => {
           <DashboardHeader />
           
           {/* UNIFIED: bg-card-bg and border-border-v */}
-          <button 
+          {/* <button 
             onClick={() => loadData(false)}
             disabled={isRefreshing}
             className={`p-3 rounded-2xl bg-card-bg border border-border-v text-text-m hover:text-q-green transition-all shadow-sm active:scale-90 ${isRefreshing ? 'animate-spin text-q-green' : ''}`}
           >
             <RefreshCw size={20} />
-          </button>
+          </button> */}
         </div>
         
         {/* Shortcuts */}

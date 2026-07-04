@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 	dal "github.com/qsports/q-stocks-app/dal"
 )
-
 // --- Helper for Type-Safe JSON Parsing ---
 // This handles cases where React sends "1" (string) and Go expects 1 (int)
 func AnyToInt(val interface{}) int {

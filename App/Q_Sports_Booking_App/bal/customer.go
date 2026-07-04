@@ -1,6 +1,7 @@
 package bal
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -59,14 +60,13 @@ func CreateCustomer(c *gin.Context) {
 func GetCustomerLedger(c *gin.Context) {
 	var req struct {
 		CustomerID string `json:"customer_id"`
-		Page       int    `json:"page"`  // New
-		Limit      int    `json:"limit"` // New
+		Page       int    `json:"page"`
+		Limit      int    `json:"limit"`
 	}
 
-	// Default values
+	// 1. Better Binding: Try JSON, then Query, then Param
 	if err := c.ShouldBindJSON(&req); err != nil {
-		req.Page = 1
-		req.Limit = 10
+		req.CustomerID = c.Query("customer_id")
 	}
 
 	if req.Page <= 0 {
@@ -77,12 +77,12 @@ func GetCustomerLedger(c *gin.Context) {
 	}
 	offset := (req.Page - 1) * req.Limit
 
-	// 1. Get Total Count (For pagination UI)
+	// 2. Get Total Count
 	var totalCount int
 	countQuery := `SELECT COUNT(*) FROM customer_ledger WHERE customer_id = $1`
-	dal.DB.QueryRow(c.Request.Context(), countQuery, req.CustomerID).Scan(&totalCount)
+	_ = dal.DB.QueryRow(c.Request.Context(), countQuery, req.CustomerID).Scan(&totalCount)
 
-	// 2. Fetch Paginated Data
+	// 3. Fetch Data
 	query := `
 		SELECT 
 			transaction_date, 
@@ -109,7 +109,13 @@ func GetCustomerLedger(c *gin.Context) {
 		var date interface{}
 		var remarks string
 		var w, r, d, c, bal float64
-		rows.Scan(&date, &w, &r, &d, &c, &bal, &remarks)
+
+		// CRITICAL: Check the Scan error
+		err := rows.Scan(&date, &w, &r, &d, &c, &bal, &remarks)
+		if err != nil {
+			fmt.Printf("❌ Scan Error for customer %s: %v\n", req.CustomerID, err)
+			continue
+		}
 
 		ledger = append(ledger, gin.H{
 			"transaction_date": date,
@@ -122,14 +128,12 @@ func GetCustomerLedger(c *gin.Context) {
 		})
 	}
 
-	// 3. Return data with pagination metadata
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    ledger,
 		"pagination": gin.H{
 			"total_records": totalCount,
 			"current_page":  req.Page,
-			"limit":         req.Limit,
 			"total_pages":   (totalCount + req.Limit - 1) / req.Limit,
 		},
 	})

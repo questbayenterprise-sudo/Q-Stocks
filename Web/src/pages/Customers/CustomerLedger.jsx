@@ -70,6 +70,8 @@ const CustomerLedger = () => {
               <tr>
                 <th className="p-4 border-b">Date</th>
                 <th className="p-4 border-b text-center">Weight</th>
+                          <th className="p-4 border-b text-center">Rate</th> {/* Added Header */}
+
                 <th className="p-4 border-b text-right">Debit (+)</th>
                 <th className="p-4 border-b text-right">Credit (-)</th>
                 <th className="p-4 border-b text-right text-slate-800">Balance</th>
@@ -82,6 +84,10 @@ const CustomerLedger = () => {
                     {new Date(row.transaction_date).toLocaleDateString()}
                   </td>
                   <td className="p-4 border-b text-center">{row.weight > 0 ? `${row.weight} kg` : '-'}</td>
+                   {/* Rate Column - ADDED THIS */}
+            <td className="p-4 border-b text-center text-slate-500">
+              {row.rate > 0 ? `₹${row.rate}` : '-'}
+            </td>
                   <td className="p-4 border-b text-right font-bold text-blue-600">{row.debit_amount > 0 ? `₹${row.debit_amount}` : ''}</td>
                   <td className="p-4 border-b text-right font-bold text-emerald-600">{row.credit_amount > 0 ? `₹${row.credit_amount}` : ''}</td>
                   <td className="p-4 border-b text-right font-black">₹{row.running_balance}</td>
