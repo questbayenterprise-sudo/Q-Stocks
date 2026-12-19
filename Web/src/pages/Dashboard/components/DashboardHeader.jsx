@@ -1,75 +1,84 @@
 import React, { useState } from 'react';
 import { Bell, User, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
-const DashboardHeader = ({ onRefresh }) => {
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  
-  // Safe parsing of user session
-  const user = JSON.parse(localStorage.getItem('user')) || { username: 'Manager', UserType: 'Staff' };
+const DashboardHeader = ({ onRefresh, isRefreshing: parentRefreshing }) => {
+  const [localSpin, setLocalSpin] = useState(false);
+  const navigate = useNavigate();
 
-  // FUNCTION: Handle Data Refresh
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const username = user.username || 'Manager';
+  const role = user.UserType || user.userType_id || 'Store Manager';
+
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+
+  const spinning = Boolean(localSpin || parentRefreshing);
+
   const handleRefresh = async () => {
-    if (!onRefresh) return;
-    
-    setIsRefreshing(true);
+    if (!onRefresh || spinning) return;
+    setLocalSpin(true);
     try {
-      await onRefresh(); // Calls the fetch function from the parent Dashboard
+      await onRefresh();
     } finally {
-      // Small delay so the user sees the spin animation
-      setTimeout(() => setIsRefreshing(false), 500);
+      setTimeout(() => setLocalSpin(false), 500);
     }
-  };
-
-  // FUNCTION: Handle Notifications
-  const handleNotificationClick = () => {
-    alert("No new notifications"); // Replace with a modal or dropdown later
   };
 
   return (
     <div className="flex items-center justify-between gap-4 transition-colors duration-300">
-      
-      {/* Left: User Profile Info */}
+      {/* Left: User Avatar & Greeting */}
       <div className="flex items-center gap-4 min-w-0">
-        <div className="h-12 w-12 shrink-0 rounded-2xl bg-q-green/10 flex items-center justify-center border border-q-green/20 shadow-sm">
+        <div
+          onClick={() => navigate('/profile')}
+          className="h-12 w-12 shrink-0 rounded-2xl bg-gradient-to-br from-q-green/20 to-emerald-400/10 flex items-center justify-center border border-q-green/30 shadow-sm cursor-pointer hover:scale-105 transition-transform"
+        >
           <User className="text-q-green w-6 h-6" />
         </div>
-        
-        <div className="truncate">
-          <h2 className="text-xl font-black text-text-h tracking-tight leading-tight truncate">
-            Hello, {user.username}!
+
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-q-green">
+              {greeting}
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-q-green/10 text-[9px] font-black text-q-green uppercase">
+              <span className="w-1.5 h-1.5 rounded-full bg-q-green animate-pulse" />
+              Live
+            </span>
+          </div>
+          <h2 className="text-xl md:text-2xl font-black text-text-h tracking-tight leading-tight truncate">
+            {username}
           </h2>
-          <p className="text-[10px] font-bold text-text-m uppercase tracking-[0.15em] mt-0.5">
-            {user.UserType || 'Store Manager'}
+          <p className="text-[10px] font-bold text-text-m uppercase tracking-[0.15em]">
+            {role}
           </p>
         </div>
       </div>
 
-      {/* Right: Action Buttons */}
-      <div className="flex items-center gap-3">
-        
-        {/* NEW: Refresh Button */}
-        <button 
+      {/* Right: Refresh & Pending Alert Bell */}
+      <div className="flex items-center gap-2.5">
+        <button
           onClick={handleRefresh}
-          disabled={isRefreshing}
-          title="Refresh Data"
-          className="p-3 rounded-2xl bg-card-bg border border-border-v shadow-sm hover:bg-app-bg transition-all active:scale-95 group disabled:opacity-50"
+          disabled={spinning}
+          title="Refresh Dashboard"
+          className="p-3 rounded-2xl bg-card-bg border border-v-border shadow-sm hover:border-q-green/50 hover:bg-app-bg transition-all active:scale-90 group disabled:opacity-50"
         >
-          <RefreshCw 
-            className={`w-5 h-5 text-text-m group-hover:text-q-green transition-all ${isRefreshing ? 'animate-spin text-q-green' : ''}`} 
+          <RefreshCw
+            className={`w-5 h-5 text-text-m group-hover:text-q-green transition-all ${
+              spinning ? 'animate-spin text-q-green' : ''
+            }`}
           />
         </button>
 
-        {/* Notification Button */}
-        <button 
-          onClick={handleNotificationClick}
-          className="relative p-3 shrink-0 rounded-2xl bg-card-bg border border-border-v shadow-sm hover:bg-app-bg transition-all active:scale-95 group"
+        <button
+          onClick={() => navigate('/inventory/pending')}
+          title="View Pending Dues"
+          className="relative p-3 shrink-0 rounded-2xl bg-card-bg border border-v-border shadow-sm hover:border-q-green/50 hover:bg-app-bg transition-all active:scale-90 group"
         >
           <Bell className="w-5 h-5 text-text-m group-hover:text-q-green transition-colors" />
-          
-          {/* Notification Dot */}
-          <span className="absolute top-3 right-3 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-card-bg"></span>
+          <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-card-bg animate-pulse" />
         </button>
-
       </div>
     </div>
   );

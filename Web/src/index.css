@@ -1,9 +1,12 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   /* Brand Colors */
   --color-q-green: #00A36C;
+  --color-q-green-dark: #00875A;
   --color-q-green-light: #00D28D;
+  --color-q-teal: #064E3B;
 
   /* 
      FIX: Use simpler names inside @theme. 
@@ -16,23 +19,24 @@
   --color-text-h: var(--text-h);
   --color-text-m: var(--text-m);
   --color-v-border: var(--border-v); /* Changed name slightly to avoid 'border-border' */
+  --color-border-v: var(--border-v); /* Compatibility alias for existing components using border-border-v */
 }
 
 /* 2. DYNAMIC VARIABLE VALUES */
 :root {
-  --bg-app: #F8F9FA;
+  --bg-app: #EDF4F1;      /* Soft Mint-Slate Tint (instead of plain white/grey) */
   --bg-card: #ffffff;
   --text-h: #0f172a;
   --text-m: #64748b;
-  --border-v: #e2e8f0; /* Soft Grey */
+  --border-v: #D6E4DF;    /* Soft Sage-Grey Border */
 }
 
 .dark {
-  --bg-app: #020617;
-  --bg-card: #0f172a;
+  --bg-app: #040D0A;      /* Deep Dark Emerald-Slate */
+  --bg-card: #0B1914;     /* Elevated Dark Slate Card */
   --text-h: #f8fafc;
   --text-m: #94a3b8;
-  --border-v: #1e293b; /* Dark Slate */
+  --border-v: #183229;    /* Dark Emerald-Slate Border */
 }
 
 /* 3. GLOBAL BASE STYLES */
@@ -41,9 +45,31 @@
     @apply bg-app-bg text-text-h transition-colors duration-300;
     margin: 0;
   }
-  
+
   /* This forces all borders to default to our variable unless specified otherwise */
   * {
     @apply border-v-border;
   }
+}
+
+/* 4. SLEEK CUSTOM SCROLLBAR (For Sidebar & Tables) */
+.custom-scrollbar::-webkit-scrollbar,
+aside ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track,
+aside ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(0, 163, 108, 0.25);
+  border-radius: 9999px;
+}
+
+aside ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
 }

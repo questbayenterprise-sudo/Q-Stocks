@@ -30,29 +30,26 @@ type VerifyEmailResponse struct {
 	Message string `json:"message"`
 }
 
-// var store = sessions.NewCookieStore([]byte("secret-key"))
-
-// var loginTmpl = template.Must(template.ParseFiles("login.html"))
-
 func VerifyEmail(c *gin.Context) {
-
 	email := c.PostForm("email")
 	if email == "" {
-
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Email required"})
+		return
 	}
 
-	// Simulated DB check
-	emailExists := false //db call// true / false
+	var exists bool
+	_ = dal.DB.QueryRow(c.Request.Context(),
+		`SELECT EXISTS(SELECT 1 FROM users WHERE LOWER(email) = LOWER($1) AND is_active = true)`,
+		strings.TrimSpace(email),
+	).Scan(&exists)
 
-	//var response VerifyEmailResponse
-	if !emailExists {
+	if !exists {
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"status":  http.StatusOK,
 			"message": "MailID doesnt exists",
 			"data":    nil,
 		})
-
 	} else {
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
@@ -61,12 +58,10 @@ func VerifyEmail(c *gin.Context) {
 			"data":    nil,
 		})
 	}
-	// w.Header().Set("Content-Type", "application/json")
-	// json.NewEncoder(w).Encode(response)
 }
 
 type UserProfileRequest struct {
-	UserID string `json:"user_id"`
+	UserID interface{} `json:"user_id"`
 }
 
 type UserProfileResponse struct {
@@ -78,36 +73,43 @@ type UserProfileResponse struct {
 	Bio      string `json:"bio"`
 	ImageURL string `json:"image_url"`
 	City     string `json:"city"`
+	UserType string `json:"UserType"`
 }
 
 func Get_UserProfile(c *gin.Context) {
 	var req UserProfileRequest
 	ctx := c.Request.Context()
 
-	// 1. Bind the incoming JSON request
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Invalid Request"})
 		return
 	}
 
-	// 2. SQL Query to get user details
-	// We use COALESCE for bio and image_url in case they are NULL in the database
+	uid := AnyToInt(req.UserID)
+	if uid == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Valid user_id is required"})
+		return
+	}
+
 	query := `
 		SELECT
-			id,
-			username,
-			email,
-			phoneno,
-			acccode,
-			COALESCE(bio, '') as bio,
-			COALESCE(image_url, '') as image_url,
-			COALESCE(city, '') as city
-		FROM users
-		WHERE id = $1
-	`
+			u.id,
+			u.username,
+			u.email,
+			COALESCE(u.phoneno, '') as phoneno,
+			COALESCE(u.acccode, '') as acccode,
+			COALESCE(u.bio, '') as bio,
+			COALESCE(u.image_url, '') as image_url,
+			COALESCE(u.city, '') as city,
+			COALESCE(r.role_name, 'Staff') as user_type
+		FROM users u
+		LEFT JOIN user_roles ur ON ur.user_id = u.id
+		LEFT JOIN roles r ON r.id = ur.role_id
+		WHERE u.id = $1
+		LIMIT 1`
 
 	var up UserProfileResponse
-	err := dal.DB.QueryRow(ctx, query, req.UserID).Scan(
+	err := dal.DB.QueryRow(ctx, query, uid).Scan(
 		&up.ID,
 		&up.Username,
 		&up.Email,
@@ -116,6 +118,7 @@ func Get_UserProfile(c *gin.Context) {
 		&up.Bio,
 		&up.ImageURL,
 		&up.City,
+		&up.UserType,
 	)
 
 	if err != nil {
@@ -124,7 +127,6 @@ func Get_UserProfile(c *gin.Context) {
 		return
 	}
 
-	// 3. Return the data
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    up,
@@ -133,7 +135,6 @@ func Get_UserProfile(c *gin.Context) {
 
 type SignInRequest struct {
 	Email string `json:"email" binding:"required"`
-	// Password string `json:"password" binding:"required"`
 }
 
 type SignInResponse struct {
@@ -171,7 +172,7 @@ func SignIn(c *gin.Context) {
         u.id, u.username, COALESCE(r.role_name, 'user'), u.email, 
         COALESCE(u.phoneno, ''), COALESCE(u.address, ''), 
         COALESCE(u.city, ''), COALESCE(u.image_url, ''),
-        u.retry_cnt_lmt, u.retrycnt_updated_on
+        COALESCE(u.retry_cnt_lmt, 5), u.retrycnt_updated_on
     FROM users u
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id
@@ -199,7 +200,6 @@ func SignIn(c *gin.Context) {
 	_ = dal.DB.QueryRow(ctx, "SELECT COALESCE(enable_otp, true) FROM tbl_general_settings LIMIT 1").Scan(&enableOtp)
 
 	if !enableOtp {
-		// PATH A: OTP Disabled -> Success
 		c.JSON(http.StatusOK, gin.H{"success": true, "otp_skipped": true, "data": user})
 		return
 	}
@@ -214,11 +214,10 @@ func SignIn(c *gin.Context) {
 	otpCode := GenerateOTP()
 	expiresAt := now.Add(10 * time.Minute)
 
-	// Log OTP and Update Retry Counter
 	tx, _ := dal.DB.Begin(ctx)
 	defer tx.Rollback(ctx)
 
-	tx.Exec(ctx, "UPDATE users SET retry_cnt_lmt = retry_cnt_lmt - 1, retrycnt_updated_on = NOW() WHERE id = $1", user.ID)
+	tx.Exec(ctx, "UPDATE users SET retry_cnt_lmt = COALESCE(retry_cnt_lmt, 5) - 1, retrycnt_updated_on = NOW() WHERE id = $1", user.ID)
 	tx.Exec(ctx, "INSERT INTO otp_log (userid, emailid, otp, expires_at) VALUES ($1, $2, $3, $4)", user.ID, user.Email, otpCode, expiresAt)
 
 	tx.Commit(ctx)
@@ -228,18 +227,15 @@ func SignIn(c *gin.Context) {
 		OTP:      otpCode,
 	}
 
-	err = SendOTP(otpData) // Call your mail function
+	err = SendOTP(otpData)
 	if err != nil {
-		// THIS LOG IS CRITICAL - It will tell you why the mail failed in the terminal
 		log.Printf("❌ MAIL ERROR for %s: %v", user.Email, err)
-
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "User identified, but failed to send email. Check SMTP settings.",
 		})
 		return
 	}
-	// In production: SendEmail(user.Email, otpCode)
 	fmt.Printf("DEBUG: OTP for %s is %s\n", user.Email, otpCode)
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "otp_skipped": false, "message": "OTP sent to email"})
@@ -260,10 +256,9 @@ func Verify_OTP(c *gin.Context) {
 		return
 	}
 
-	// 1. Check OTP
 	var logID int
 	var userID int
-	query := `SELECT id, userid FROM otp_log WHERE emailid = $1 AND otp = $2 AND is_verified = false AND expires_at > NOW() LIMIT 1`
+	query := `SELECT id, userid FROM otp_log WHERE LOWER(emailid) = LOWER($1) AND otp = $2 AND is_verified = false AND expires_at > NOW() LIMIT 1`
 
 	err := dal.DB.QueryRow(ctx, query, req.Email, req.OTP).Scan(&logID, &userID)
 	if err != nil {
@@ -271,11 +266,9 @@ func Verify_OTP(c *gin.Context) {
 		return
 	}
 
-	// 2. Update status
 	dal.DB.Exec(ctx, "UPDATE otp_log SET is_verified = true, verified_at = NOW() WHERE id = $1", logID)
 	dal.DB.Exec(ctx, "UPDATE users SET retry_cnt_lmt = 5 WHERE id = $1", userID)
 
-	// 3. Fetch Basic User Data (Removed problematic columns: address, acccode, state_territory, image_url)
 	userQuery := `
 		SELECT 
 			u.id, 
@@ -283,7 +276,8 @@ func Verify_OTP(c *gin.Context) {
 			u.email, 
 			COALESCE(r.role_name, 'user') as role_name,
 			COALESCE(u.phoneno, ''),
-			COALESCE(u.city, '')
+			COALESCE(u.city, ''),
+			COALESCE(u.image_url, '')
 		FROM users u
 		LEFT JOIN user_roles ur ON ur.user_id = u.id
 		LEFT JOIN roles r ON r.id = ur.role_id
@@ -296,9 +290,10 @@ func Verify_OTP(c *gin.Context) {
 		&user.ID,
 		&user.Username,
 		&user.Email,
-		&user.UserType, // This returns 'admin' correctly
+		&user.UserType,
 		&user.PhoneNo,
 		&user.City,
+		&user.ImageURL,
 	)
 
 	if err != nil {
@@ -326,22 +321,24 @@ func Create_Cususer(c *gin.Context) {
 
 	tx, err := dal.DB.Begin(ctx)
 	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Transaction failed"})
 		return
 	}
 	defer tx.Rollback(ctx)
 
 	var lastID int
-	query := `INSERT INTO users (username, email, phoneno, is_active) VALUES ($1, $2, $3, true) RETURNING id`
+	query := `INSERT INTO users (username, email, phoneno, is_active) VALUES ($1, $2, NULLIF($3, ''), true) RETURNING id`
 	err = tx.QueryRow(ctx, query, username, email, phoneno).Scan(&lastID)
 	if err != nil {
 		c.JSON(409, gin.H{"success": false, "message": "Email already registered"})
 		return
 	}
 
-	// Role Assignment
 	var roleID int
 	_ = tx.QueryRow(ctx, "SELECT id FROM roles WHERE LOWER(role_name) = $1", strings.ToLower(usertype)).Scan(&roleID)
-	tx.Exec(ctx, "INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)", lastID, roleID)
+	if roleID > 0 {
+		_, _ = tx.Exec(ctx, "INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)", lastID, roleID)
+	}
 
 	tx.Commit(ctx)
 	c.JSON(200, gin.H{"success": true, "message": "Account created"})
@@ -351,25 +348,34 @@ func Update_Cususer(c *gin.Context) {
 	ctx := c.Request.Context()
 	id := c.PostForm("id")
 	username := c.PostForm("username")
+	phoneno := c.PostForm("phoneno")
 	bio := c.PostForm("bio")
 	city := c.PostForm("city")
 
 	file, err := c.FormFile("image")
 	var imagePath string
 	if err == nil {
-		// SEQUENTIAL NAMING: user_ID_TIMESTAMP.ext
 		ext := filepath.Ext(file.Filename)
-		imagePath = fmt.Sprintf("uploads/users/user_%s_%d%s", id, time.Now().Unix(), ext)
+		imagePath = filepath.ToSlash(fmt.Sprintf("uploads/users/user_%s_%d%s", id, time.Now().Unix(), ext))
 		os.MkdirAll("uploads/users", 0755)
 		c.SaveUploadedFile(file, imagePath)
 	} else {
 		imagePath = c.PostForm("existing_image")
 	}
 
-	query := `UPDATE users SET username=$1, bio=$2, city=$3, image_url=$4, updated_at=NOW() WHERE id=$5`
-	_, err = dal.DB.Exec(ctx, query, username, bio, city, imagePath, id)
+	query := `
+		UPDATE users
+		SET username=$1,
+		    phoneno=NULLIF($2, ''),
+		    bio=$3,
+		    city=$4,
+		    image_url=COALESCE(NULLIF($5, ''), image_url),
+		    updated_at=NOW()
+		WHERE id=$6`
+	_, err = dal.DB.Exec(ctx, query, username, phoneno, bio, city, imagePath, id)
 
 	if err != nil {
+		log.Printf("Update_Cususer error: %v", err)
 		c.JSON(500, gin.H{"success": false, "message": "Update failed"})
 		return
 	}
@@ -380,7 +386,6 @@ func Update_Cususer(c *gin.Context) {
 // 4. SOFT DELETE & LOGOUT
 // ============================================================
 func Delete_Cususer(c *gin.Context) {
-	// Soft delete to preserve Ledger data
 	var body struct {
 		ID interface{} `json:"id"`
 	}
@@ -397,7 +402,6 @@ func Delete_Cususer(c *gin.Context) {
 }
 
 func Logout(c *gin.Context) {
-	// Updates last active time
 	userid := c.PostForm("userid")
 	dal.DB.Exec(c.Request.Context(), "UPDATE users SET updated_at = NOW() WHERE id = $1", userid)
 	c.JSON(200, gin.H{"success": true, "message": "Logged out"})
@@ -408,13 +412,17 @@ func Logout(c *gin.Context) {
 // ============================================================
 func GetAllUsers(c *gin.Context) {
 	query := `
-		SELECT u.id, u.username, u.email, COALESCE(u.phoneno, ''), r.role_name, u.is_active
+		SELECT u.id, u.username, u.email, COALESCE(u.phoneno, ''), COALESCE(r.role_name, 'user'), u.is_active
 		FROM users u
 		LEFT JOIN user_roles ur ON ur.user_id = u.id
 		LEFT JOIN roles r ON r.id = ur.role_id
 		ORDER BY u.id DESC`
 
-	rows, _ := dal.DB.Query(c.Request.Context(), query)
+	rows, err := dal.DB.Query(c.Request.Context(), query)
+	if err != nil {
+		c.JSON(500, gin.H{"success": false, "message": "Database error"})
+		return
+	}
 	defer rows.Close()
 
 	users := []interface{}{}
@@ -427,10 +435,6 @@ func GetAllUsers(c *gin.Context) {
 	}
 	c.JSON(200, gin.H{"success": true, "data": users})
 }
-
-// ────────────────────────────────────────────────
-// ADMIN: Update User Role
-// ────────────────────────────────────────────────
 
 type UpdateUserRoleRequest struct {
 	UserID int    `json:"user_id"`
@@ -446,15 +450,13 @@ func UpdateUserRole(c *gin.Context) {
 		return
 	}
 
-	// Get role ID
 	var roleID int
-	err := dal.DB.QueryRow(ctx, "SELECT id FROM roles WHERE role_name = $1", req.Role).Scan(&roleID)
+	err := dal.DB.QueryRow(ctx, "SELECT id FROM roles WHERE LOWER(role_name) = LOWER($1)", req.Role).Scan(&roleID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Invalid role"})
 		return
 	}
 
-	// Check if user_roles entry exists
 	var count int
 	dal.DB.QueryRow(ctx, "SELECT COUNT(*) FROM user_roles WHERE user_id = $1", req.UserID).Scan(&count)
 

@@ -1,10 +1,10 @@
 
 {
   "database": {
-    "host":     "aws-1-ap-south-1.pooler.supabase.com",
+    "host":     "localhost",
     "port":     5432,
-    "user":     "postgres.dohaqjmfacurprqdsnqp",
-    "password": "Qb@admin@123",
+    "user":     "postgres",
+    "password": "admin@123",
     "dbname":   "q_stocks_db",
     "sslmode":  "disable"
   },

@@ -39,18 +39,52 @@ func Shop_overall_list(c *gin.Context) {
 	if strings.ToLower(req.UserType) == "admin" {
 		// Admins see all shops (Active & Inactive) to allow management
 		query = `
-			SELECT id, name, location, COALESCE(description, ''), COALESCE(image_url, ''), is_active 
-			FROM shops 
+			SELECT
+				id,
+				name,
+				COALESCE(legal_name, ''),
+				location,
+				COALESCE(contact_phone, ''),
+				COALESCE(description, ''),
+				COALESCE(image_url, ''),
+				COALESCE(gstin, ''),
+				COALESCE(state_code, '33'),
+				COALESCE(pincode, ''),
+				COALESCE(fssai_no, ''),
+				COALESCE(upi_id, ''),
+				COALESCE(bank_name, ''),
+				COALESCE(bank_acc_no, ''),
+				COALESCE(bank_ifsc, ''),
+				COALESCE(invoice_prefix, 'QS'),
+				is_active
+			FROM shops
 			WHERE (name ILIKE $1 OR location ILIKE $1)
 			ORDER BY id DESC`
 		args = append(args, searchTerm)
 	} else {
 		// Managers/Staff only see shops they are mapped to and that are active
 		query = `
-			SELECT s.id, s.name, s.location, COALESCE(s.description, ''), COALESCE(s.image_url, ''), s.is_active
+			SELECT
+				s.id,
+				s.name,
+				COALESCE(s.legal_name, ''),
+				s.location,
+				COALESCE(s.contact_phone, ''),
+				COALESCE(s.description, ''),
+				COALESCE(s.image_url, ''),
+				COALESCE(s.gstin, ''),
+				COALESCE(s.state_code, '33'),
+				COALESCE(s.pincode, ''),
+				COALESCE(s.fssai_no, ''),
+				COALESCE(s.upi_id, ''),
+				COALESCE(s.bank_name, ''),
+				COALESCE(s.bank_acc_no, ''),
+				COALESCE(s.bank_ifsc, ''),
+				COALESCE(s.invoice_prefix, 'QS'),
+				s.is_active
 			FROM shops s
 			INNER JOIN shop_user_mapping m ON m.shop_id = s.id
-			WHERE m.user_id = $1 AND m.is_active = true 
+			WHERE m.user_id = $1 AND m.is_active = true
 			AND (s.name ILIKE $2 OR s.location ILIKE $2)
 			ORDER BY s.id DESC`
 		args = append(args, req.UserID, searchTerm)
@@ -65,33 +99,65 @@ func Shop_overall_list(c *gin.Context) {
 	defer rows.Close()
 
 	// 4. Initialize as empty slice so JSON returns [] instead of null
-	shops := []gin.H{} 
+	shops := []gin.H{}
 
 	for rows.Next() {
 		var id int
-		var name, loc, desc, img string
+		var name, legalName, loc, contactPhone, desc, img string
+		var gstin, stateCode, pincode, fssaiNo, upiID string
+		var bankName, bankAccNo, bankIFSC, invoicePrefix string
 		var active bool
-		
-		// Scan all columns including the is_active boolean
-		err := rows.Scan(&id, &name, &loc, &desc, &img, &active)
+
+		// Scan all columns including Enterprise GST/FSSAI/UPI & is_active boolean
+		err := rows.Scan(
+			&id,
+			&name,
+			&legalName,
+			&loc,
+			&contactPhone,
+			&desc,
+			&img,
+			&gstin,
+			&stateCode,
+			&pincode,
+			&fssaiNo,
+			&upiID,
+			&bankName,
+			&bankAccNo,
+			&bankIFSC,
+			&invoicePrefix,
+			&active,
+		)
 		if err != nil {
 			// Log specific row error but continue processing others
-			continue 
+			fmt.Println("Warning: Shop row scan error:", err)
+			continue
 		}
 
 		shops = append(shops, gin.H{
-			"id":          id,
-			"name":        name,
-			"location":    loc,
-			"description": desc,
-			"image_url":   img,
-			"is_active":   active,
+			"id":             id,
+			"name":           name,
+			"legal_name":     legalName,
+			"location":       loc,
+			"contact_phone":  contactPhone,
+			"description":    desc,
+			"image_url":      img,
+			"gstin":          gstin,
+			"state_code":     stateCode,
+			"pincode":        pincode,
+			"fssai_no":       fssaiNo,
+			"upi_id":         upiID,
+			"bank_name":      bankName,
+			"bank_acc_no":    bankAccNo,
+			"bank_ifsc":      bankIFSC,
+			"invoice_prefix": invoicePrefix,
+			"is_active":      active,
 		})
 	}
 
 	// 5. Final Response
 	c.JSON(http.StatusOK, gin.H{
-		"success": true, 
+		"success": true,
 		"rows":    shops,
 	})
 }
@@ -101,9 +167,26 @@ func SaveShop(c *gin.Context) {
 
 	// 1. Parse Form Fields
 	idStr := c.PostForm("id")
-	name := c.PostForm("name")
-	location := c.PostForm("location")
-	description := c.PostForm("description")
+	name := strings.TrimSpace(c.PostForm("name"))
+	legalName := strings.TrimSpace(c.PostForm("legal_name"))
+	location := strings.TrimSpace(c.PostForm("location"))
+	contactPhone := strings.TrimSpace(c.PostForm("contact_phone"))
+	description := strings.TrimSpace(c.PostForm("description"))
+	gstin := strings.ToUpper(strings.TrimSpace(c.PostForm("gstin")))
+	stateCode := strings.TrimSpace(c.PostForm("state_code"))
+	if stateCode == "" {
+		stateCode = "33" // Default Tamil Nadu
+	}
+	pincode := strings.TrimSpace(c.PostForm("pincode"))
+	fssaiNo := strings.TrimSpace(c.PostForm("fssai_no"))
+	upiID := strings.TrimSpace(c.PostForm("upi_id"))
+	bankName := strings.TrimSpace(c.PostForm("bank_name"))
+	bankAccNo := strings.TrimSpace(c.PostForm("bank_acc_no"))
+	bankIFSC := strings.ToUpper(strings.TrimSpace(c.PostForm("bank_ifsc")))
+	invoicePrefix := strings.ToUpper(strings.TrimSpace(c.PostForm("invoice_prefix")))
+	if invoicePrefix == "" {
+		invoicePrefix = "QS"
+	}
 	userId := c.PostForm("userid")
 	isActive := c.PostForm("is_active") == "true"
 
@@ -122,10 +205,22 @@ func SaveShop(c *gin.Context) {
 
 	if isNew {
 		// INSERT Logic
-		query := `INSERT INTO shops (name, location, description, created_by, is_active) 
-				  VALUES ($1, $2, $3, $4, $5) RETURNING id`
-		err = tx.QueryRow(ctx, query, name, location, description, userId, isActive).Scan(&lastID)
-		
+		query := `
+			INSERT INTO shops (
+				name, legal_name, location, contact_phone, description,
+				gstin, state_code, pincode, fssai_no, upi_id,
+				bank_name, bank_acc_no, bank_ifsc, invoice_prefix,
+				created_by, is_active
+			)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+			RETURNING id`
+		err = tx.QueryRow(ctx, query,
+			name, legalName, location, contactPhone, description,
+			gstin, stateCode, pincode, fssaiNo, upiID,
+			bankName, bankAccNo, bankIFSC, invoicePrefix,
+			userId, isActive,
+		).Scan(&lastID)
+
 		if err == nil {
 			// Only create mapping if the insert was successful
 			_, err = tx.Exec(ctx, `INSERT INTO shop_user_mapping (user_id, shop_id, is_active) VALUES ($1, $2, true)`, userId, lastID)
@@ -133,8 +228,19 @@ func SaveShop(c *gin.Context) {
 	} else {
 		// UPDATE Logic
 		lastID, _ = strconv.Atoi(idStr)
-		query := `UPDATE shops SET name=$1, location=$2, description=$3, is_active=$4, updated_at=NOW() WHERE id=$5`
-		_, err = tx.Exec(ctx, query, name, location, description, isActive, lastID)
+		query := `
+			UPDATE shops
+			SET name=$1, legal_name=$2, location=$3, contact_phone=$4, description=$5,
+			    gstin=$6, state_code=$7, pincode=$8, fssai_no=$9, upi_id=$10,
+			    bank_name=$11, bank_acc_no=$12, bank_ifsc=$13, invoice_prefix=$14,
+			    is_active=$15, updated_at=NOW()
+			WHERE id=$16`
+		_, err = tx.Exec(ctx, query,
+			name, legalName, location, contactPhone, description,
+			gstin, stateCode, pincode, fssaiNo, upiID,
+			bankName, bankAccNo, bankIFSC, invoicePrefix,
+			isActive, lastID,
+		)
 	}
 
 	// CHECK: This uses the 'err' from the blocks above
@@ -166,8 +272,8 @@ func SaveShop(c *gin.Context) {
 	}
 
 	// 4. Final Commit
-	err = tx.Commit(ctx) // Assign to 'err'
-	if err != nil {      // Use 'err'
+	err = tx.Commit(ctx)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Commit failed"})
 		return
 	}
